@@ -51,8 +51,17 @@ class SmsMessage
         return strlen($this->content) !== mb_strlen($this->content);
     }
 
+    public function exceedsMaximumLength(): bool
+    {
+        return mb_strlen($this->content) > max($this->hasUnicode() ? static::$unicodeSizes : static::$regularSizes);
+    }
+
     public function amount(): int
     {
+        if ($this->exceedsMaximumLength()) {
+            throw new OutOfBoundsException('Sms message exceeds maximum allowed length.');
+        }
+
         $length = mb_strlen($this->content);
 
         $sizes = $this->hasUnicode() ? static::$unicodeSizes : static::$regularSizes;
@@ -62,8 +71,6 @@ class SmsMessage
                 return $amount;
             }
         }
-
-        throw new OutOfBoundsException('Sms message exceeds maximum allowed length.');
     }
 
     public function __toString(): string

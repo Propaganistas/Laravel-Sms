@@ -2,6 +2,7 @@
 
 namespace Propaganistas\LaravelSms\Tests;
 
+use OutOfBoundsException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Propaganistas\LaravelSms\SmsMessage;
@@ -52,6 +53,37 @@ class SmsMessageTest extends TestCase
 
         $message = new SmsMessage('🔥');
         $this->assertTrue($message->hasUnicode());
+    }
+
+    #[Test]
+    public function it_detects_when_regular_text_exceeds_the_maximum_length()
+    {
+        $this->assertFalse((new SmsMessage(str_repeat('x', 1376)))->exceedsMaximumLength());
+        $this->assertFalse((new SmsMessage(str_repeat('x', 1377)))->exceedsMaximumLength());
+        $this->assertTrue((new SmsMessage(str_repeat('x', 1378)))->exceedsMaximumLength());
+    }
+
+    #[Test]
+    public function it_detects_when_unicode_text_exceeds_the_maximum_length()
+    {
+        $this->assertFalse((new SmsMessage(str_repeat('🔥', 602)))->exceedsMaximumLength());
+        $this->assertFalse((new SmsMessage(str_repeat('🔥', 603)))->exceedsMaximumLength());
+        $this->assertTrue((new SmsMessage(str_repeat('🔥', 604)))->exceedsMaximumLength());
+    }
+
+    #[Test]
+    public function it_uses_the_unicode_maximum_for_mixed_content()
+    {
+        $this->assertFalse((new SmsMessage(str_repeat('x', 602).'🔥'))->exceedsMaximumLength());
+        $this->assertTrue((new SmsMessage(str_repeat('x', 603).'🔥'))->exceedsMaximumLength());
+    }
+
+    #[Test]
+    public function it_throws_when_amount_is_requested_above_the_maximum_length()
+    {
+        $this->expectException(OutOfBoundsException::class);
+
+        (new SmsMessage(str_repeat('x', 1378)))->amount();
     }
 
     #[Test]
