@@ -17,6 +17,11 @@ class MessagebirdDriver extends SmsDriver
         parent::__construct($config);
     }
 
+    public function maxSegments(): float
+    {
+        return 12;
+    }
+
     protected function performSend(): void
     {
         $messagebird = new Message;

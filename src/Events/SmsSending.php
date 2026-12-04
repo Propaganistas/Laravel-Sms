@@ -7,7 +7,7 @@ class SmsSending
     public function __construct(
         public $recipient,
         public string $message,
-        public int $amount,
+        public int $segments,
         public float $cost
     ) {}
 }

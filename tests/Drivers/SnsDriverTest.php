@@ -6,10 +6,14 @@ use Aws\Command;
 use Aws\Exception\AwsException;
 use Aws\Sns\SnsClient;
 use Exception;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Mockery;
+use OutOfBoundsException;
 use PHPUnit\Framework\Attributes\Test;
 use Propaganistas\LaravelSms\Drivers\SnsDriver;
+use Propaganistas\LaravelSms\Events\SmsSending;
+use Propaganistas\LaravelSms\Events\SmsSent;
 use Propaganistas\LaravelSms\Tests\TestCase;
 
 class SnsDriverTest extends TestCase
@@ -18,6 +22,27 @@ class SnsDriverTest extends TestCase
     public function it_constructs()
     {
         $this->assertInstanceOf(SnsDriver::class, new SnsDriver(new SnsClient(['region' => 'eu-west-1'])));
+    }
+
+    #[Test]
+    public function it_rejects_messages_above_the_segment_limit_before_sending()
+    {
+        Event::fake();
+
+        $client = Mockery::mock(SnsClient::class);
+        $client->shouldNotReceive('publish');
+
+        $driver = new SnsDriver($client, ['segment_price' => 0.5]);
+        $driver->setDispatcher(Event::getFacadeRoot());
+
+        try {
+            $driver->to('0123')->send(str_repeat('x', 1538));
+            $this->fail('Expected the message to exceed the segment limit.');
+        } catch (OutOfBoundsException) {
+        }
+
+        Event::assertNotDispatched(SmsSending::class);
+        Event::assertNotDispatched(SmsSent::class);
     }
 
     #[Test]

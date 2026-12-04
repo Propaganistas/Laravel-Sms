@@ -62,6 +62,24 @@ class SmsManagerTest extends TestCase
     }
 
     #[Test]
+    public function it_resolves_named_mailers_with_independent_segment_prices()
+    {
+        $this->app['config']->set('sms.mailers.first', [
+            'driver' => 'array',
+            'segment_price' => 0.25,
+        ]);
+        $this->app['config']->set('sms.mailers.second', [
+            'driver' => 'array',
+            'segment_price' => 0.75,
+        ]);
+
+        $manager = $this->app['sms.manager'];
+
+        $this->assertSame(0.25, $manager->mailer('first')->pricePerSegment());
+        $this->assertSame(0.75, $manager->mailer('second')->pricePerSegment());
+    }
+
+    #[Test]
     public function it_resolves_mail_mailer()
     {
         $manager = $this->app['sms.manager'];

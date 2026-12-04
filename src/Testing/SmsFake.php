@@ -20,6 +20,11 @@ class SmsFake implements Fake
         $this->mailer = $manager->mailer('array');
     }
 
+    public function mailer(?string $name = null): ArrayDriver
+    {
+        return $this->mailer;
+    }
+
     public function sent($callback)
     {
         $callback = $callback ?: fn () => true;

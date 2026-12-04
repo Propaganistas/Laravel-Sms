@@ -33,7 +33,7 @@ return [
             'driver' => 'messagebird',
             'access_key' => env('MESSAGEBIRD_ACCESS_KEY'),
             'originator' => env('MESSAGEBIRD_ORIGINATOR'),
-            'unit_price' => env('MESSAGEBIRD_UNIT_PRICE', 0),
+            'segment_price' => env('MESSAGEBIRD_SEGMENT_PRICE', 0),
         ],
 
         'sns' => [
@@ -41,7 +41,7 @@ return [
             'access_key' => env('SNS_ACCESS_KEY'),
             'secret' => env('SNS_SECRET'),
             'sender_id' => env('SNS_SENDER_ID'),
-            'unit_price' => env('SNS_UNIT_PRICE', 0),
+            'segment_price' => env('SNS_SEGMENT_PRICE', 0),
         ],
 
         'mail' => [

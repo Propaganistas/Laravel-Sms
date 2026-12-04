@@ -2,75 +2,65 @@
 
 namespace Propaganistas\LaravelSms;
 
-use OutOfBoundsException;
+use InvalidArgumentException;
+use Propaganistas\LaravelSms\Facades\Sms;
 
 class SmsMessage
 {
-    protected string $content;
+    private const string GSM7_BASIC = "@£\$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞ\x1BÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
 
-    protected static $regularSizes = [
-        0 => 0,
-        1 => 160,
-        2 => 306,
-        3 => 459,
-        4 => 612,
-        5 => 765,
-        6 => 918,
-        7 => 1071,
-        8 => 1224,
-        9 => 1377,
-    ];
+    private const string GSM7_EXTENDED = '^{}\\[~]|€';
 
-    protected static $unicodeSizes = [
-        0 => 0,
-        1 => 70,
-        2 => 134,
-        3 => 201,
-        4 => 268,
-        5 => 335,
-        6 => 402,
-        7 => 469,
-        8 => 536,
-        9 => 603,
-    ];
-
-    public function __construct(string $content = '')
-    {
-        $this->content($content);
-    }
-
-    public function content($content)
-    {
-        $this->content = $content;
-
-        return $this;
-    }
-
-    public function hasUnicode(): bool
-    {
-        return strlen($this->content) !== mb_strlen($this->content);
-    }
-
-    public function exceedsMaximumLength(): bool
-    {
-        return mb_strlen($this->content) > max($this->hasUnicode() ? static::$unicodeSizes : static::$regularSizes);
-    }
-
-    public function amount(): int
-    {
-        if ($this->exceedsMaximumLength()) {
-            throw new OutOfBoundsException('Sms message exceeds maximum allowed length.');
+    public function __construct(
+        protected string $content
+    ) {
+        if (preg_match('//u', $content) !== 1) {
+            throw new InvalidArgumentException('SMS message content must be valid UTF-8.');
         }
+    }
 
-        $length = mb_strlen($this->content);
+    public function segments(): int
+    {
+        $characters = preg_split('//u', $this->content, -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-        $sizes = $this->hasUnicode() ? static::$unicodeSizes : static::$regularSizes;
+        $septets = 0;
 
-        foreach ($sizes as $amount => $size) {
-            if ($length <= $size) {
-                return $amount;
+        foreach ($characters as $character) {
+            if (str_contains(self::GSM7_BASIC, $character)) {
+                $septets++;
+            } elseif (str_contains(self::GSM7_EXTENDED, $character)) {
+                $septets += 2;
+            } else {
+                return $this->ucs2Segments($characters);
             }
         }
+
+        $perSegment = $septets <= 160 ? 160 : 153;
+
+        return (int) ceil($septets / $perSegment);
+    }
+
+    private function ucs2Segments(array $characters): int
+    {
+        $units = 0;
+
+        foreach ($characters as $character) {
+            $units += strlen($character) === 4 ? 2 : 1;
+        }
+
+        $perSegment = $units <= 70 ? 70 : 67;
+
+        return (int) ceil($units / $perSegment);
+    }
+
+    public function estimatedCost(?string $mailer = null): float
+    {
+        return Sms::mailer($mailer)->pricePerSegment() * $this->segments();
+    }
+
+    public function exceedsMaxSegments(?string $mailer = null): bool
+    {
+        return $this->segments() > Sms::mailer($mailer)->maxSegments();
     }
 
     public function __toString(): string

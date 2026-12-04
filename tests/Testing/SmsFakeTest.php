@@ -5,6 +5,7 @@ namespace Propaganistas\LaravelSms\Tests\Testing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\ExpectationFailedException;
 use Propaganistas\LaravelSms\Drivers\ArrayDriver;
+use Propaganistas\LaravelSms\Drivers\SmsDriver;
 use Propaganistas\LaravelSms\Facades\Sms;
 use Propaganistas\LaravelSms\SmsMessage;
 use Propaganistas\LaravelSms\Testing\SmsFake;
@@ -18,6 +19,33 @@ class SmsFakeTest extends TestCase
         $fake = $this->app->make(SmsFake::class);
 
         $this->assertInstanceOf(ArrayDriver::class, $this->getProtectedProperty($fake, 'mailer'));
+    }
+
+    #[Test]
+    public function it_uses_fake_mailer_for_message_calculations_and_named_sends()
+    {
+        $this->app['config']->set('sms.default', 'restricted');
+        $this->app['config']->set('sms.mailers.restricted', [
+            'driver' => 'restricted',
+            'segment_price' => 5.0,
+            'max_segments' => 1,
+        ]);
+        $this->app['config']->set('sms.mailers.array.segment_price', 0.25);
+
+        $this->app['sms.manager']->extend('restricted', fn (array $config) => new RestrictedSmsDriver($config));
+
+        $fake = Sms::fake();
+
+        $message = new SmsMessage(str_repeat('x', 161));
+
+        $this->assertSame(0.5, $message->estimatedCost());
+        $this->assertSame(0.5, $message->estimatedCost('unconfigured'));
+        $this->assertFalse($message->exceedsMaxSegments());
+        $this->assertFalse($message->exceedsMaxSegments('unconfigured'));
+
+        Sms::mailer('unconfigured')->to('0123')->send($message);
+
+        $fake->assertSent();
     }
 
     #[Test]
@@ -129,5 +157,18 @@ class SmsFakeTest extends TestCase
         $fake->to('0123')->send('foo');
 
         $fake->assertNothingSent();
+    }
+}
+
+class RestrictedSmsDriver extends SmsDriver
+{
+    public function maxSegments(): float
+    {
+        return $this->config['max_segments'];
+    }
+
+    protected function performSend(): void
+    {
+        //
     }
 }

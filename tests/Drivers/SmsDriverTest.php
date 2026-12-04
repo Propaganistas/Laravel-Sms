@@ -6,12 +6,9 @@ use Exception;
 use Illuminate\Support\Facades\Event;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\Test;
-use PHPUnit\Framework\Attributes\TestWith;
 use Propaganistas\LaravelSms\Drivers\SmsDriver;
 use Propaganistas\LaravelSms\Events\SmsSending;
 use Propaganistas\LaravelSms\Events\SmsSent;
-use Propaganistas\LaravelSms\Facades\Sms;
-use Propaganistas\LaravelSms\SmsMessage;
 use Propaganistas\LaravelSms\Tests\TestCase;
 
 class SmsDriverTest extends TestCase
@@ -50,16 +47,26 @@ class SmsDriverTest extends TestCase
     #[Test]
     public function it_dispatches_sending_event_before_send()
     {
-        $this->expectException(Exception::class);
         Event::fake();
 
-        $driver = new FailingDriver;
+        $driver = new FailingDriver(['driver' => 'unconfigured', 'segment_price' => 0.75]);
         $driver->setDispatcher(Event::getFacadeRoot());
 
-        $driver->to('0123')->send('foo');
+        $exception = null;
+
+        try {
+            $driver->to('0123')->send(str_repeat('🔥', 100));
+        } catch (Exception $e) {
+            $exception = $e;
+        }
+
+        $this->assertInstanceOf(Exception::class, $exception);
 
         Event::assertDispatched(SmsSending::class, function (SmsSending $event) {
-            return $event->recipient === '0123' && (string) $event->message === 'foo';
+            return $event->recipient === '0123'
+                && $event->message === str_repeat('🔥', 100)
+                && $event->segments === 3
+                && $event->cost === 2.25;
         });
 
         Event::assertNotDispatched(SmsSent::class);
@@ -70,24 +77,27 @@ class SmsDriverTest extends TestCase
     {
         Event::fake();
 
-        $driver = new SucceedingDriver;
+        $driver = new SucceedingDriver(['driver' => 'unconfigured', 'segment_price' => 0.75]);
         $driver->setDispatcher(Event::getFacadeRoot());
 
-        $driver->to('0123')->send('foo');
+        $driver->to('0123')->send(str_repeat('🔥', 100));
 
         Event::assertDispatched(SmsSent::class, function (SmsSent $event) {
-            return $event->recipient === '0123' && (string) $event->message === 'foo';
+            return $event->recipient === '0123'
+                && $event->message === str_repeat('🔥', 100)
+                && $event->segments === 3
+                && $event->cost === 2.25;
         });
     }
 
     #[Test]
-    public function it_returns_unit_price()
+    public function it_returns_segment_price()
     {
         $driver = new SucceedingDriver;
-        $this->assertSame(0.0, $driver->getUnitPrice());
+        $this->assertSame(0.0, $driver->pricePerSegment());
 
-        $driver = new SucceedingDriver(['unit_price' => 0.5]);
-        $this->assertSame(0.5, $driver->getUnitPrice());
+        $driver = new SucceedingDriver(['segment_price' => 0.5]);
+        $this->assertSame(0.5, $driver->pricePerSegment());
     }
 
     #[Test]
@@ -95,19 +105,6 @@ class SmsDriverTest extends TestCase
     {
         $driver = new SucceedingDriver;
         $this->assertSame(INF, $driver->getBalance());
-    }
-
-    #[Test]
-    #[TestWith([0, 'x', 0])]
-    #[TestWith([100, 'x', 0.75])]
-    #[TestWith([100, '🔥', 1.5])]
-    public function it_estimates_cost(int $length, string $character, float $expected)
-    {
-        $this->app['config']->set('sms.mailers.foo.driver', 'array');
-        $this->app['config']->set('sms.mailers.foo.unit_price', 0.75);
-
-        $message = new SmsMessage(str_repeat($character, $length));
-        $this->assertSame($expected, Sms::mailer('foo')->estimateCost($message));
     }
 
     #[Test]

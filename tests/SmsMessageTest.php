@@ -2,9 +2,10 @@
 
 namespace Propaganistas\LaravelSms\Tests;
 
-use OutOfBoundsException;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
+use Propaganistas\LaravelSms\Drivers\SmsDriver;
 use Propaganistas\LaravelSms\SmsMessage;
 use TypeError;
 
@@ -28,105 +29,120 @@ class SmsMessageTest extends TestCase
     }
 
     #[Test]
-    public function it_sets_content()
+    public function it_doesnt_construct_invalid_utf8()
     {
-        $message = new SmsMessage;
-        $message->content('foo');
+        $this->expectException(InvalidArgumentException::class);
 
-        $this->assertSame('foo', $this->getProtectedProperty($message, 'content'));
+        new SmsMessage("\xFF");
     }
 
     #[Test]
     public function it_stringifies()
     {
-        $message = new SmsMessage;
-        $message->content('foo');
+        $message = new SmsMessage('foo');
 
         $this->assertSame('foo', (string) $message);
     }
 
     #[Test]
-    public function it_detects_unicode()
+    public function it_returns_zero_segments_for_empty_content()
     {
-        $message = new SmsMessage('foo');
-        $this->assertFalse($message->hasUnicode());
-
-        $message = new SmsMessage('🔥');
-        $this->assertTrue($message->hasUnicode());
+        $this->assertSame(0, (new SmsMessage(''))->segments());
     }
 
     #[Test]
-    public function it_detects_when_regular_text_exceeds_the_maximum_length()
+    #[TestWith([1, 'x'])]
+    #[TestWith([1, '£'])]
+    #[TestWith([1, 'Δ'])]
+    public function it_counts_gsm_basic_characters(int $expected, string $content)
     {
-        $this->assertFalse((new SmsMessage(str_repeat('x', 1376)))->exceedsMaximumLength());
-        $this->assertFalse((new SmsMessage(str_repeat('x', 1377)))->exceedsMaximumLength());
-        $this->assertTrue((new SmsMessage(str_repeat('x', 1378)))->exceedsMaximumLength());
+        $this->assertSame($expected, (new SmsMessage($content))->segments());
     }
 
     #[Test]
-    public function it_detects_when_unicode_text_exceeds_the_maximum_length()
+    public function it_counts_gsm_extended_characters_as_two_septets()
     {
-        $this->assertFalse((new SmsMessage(str_repeat('🔥', 602)))->exceedsMaximumLength());
-        $this->assertFalse((new SmsMessage(str_repeat('🔥', 603)))->exceedsMaximumLength());
-        $this->assertTrue((new SmsMessage(str_repeat('🔥', 604)))->exceedsMaximumLength());
+        $this->assertSame(1, (new SmsMessage(str_repeat('^', 80)))->segments());
+        $this->assertSame(2, (new SmsMessage(str_repeat('^', 81)))->segments());
     }
 
     #[Test]
-    public function it_uses_the_unicode_maximum_for_mixed_content()
-    {
-        $this->assertFalse((new SmsMessage(str_repeat('x', 602).'🔥'))->exceedsMaximumLength());
-        $this->assertTrue((new SmsMessage(str_repeat('x', 603).'🔥'))->exceedsMaximumLength());
-    }
-
-    #[Test]
-    public function it_throws_when_amount_is_requested_above_the_maximum_length()
-    {
-        $this->expectException(OutOfBoundsException::class);
-
-        (new SmsMessage(str_repeat('x', 1378)))->amount();
-    }
-
-    #[Test]
-    #[TestWith([0, 0])]
     #[TestWith([1, 160])]
+    #[TestWith([2, 161])]
     #[TestWith([2, 306])]
-    #[TestWith([3, 459])]
-    #[TestWith([4, 612])]
-    #[TestWith([5, 765])]
-    #[TestWith([6, 918])]
-    #[TestWith([7, 1071])]
-    #[TestWith([8, 1224])]
-    #[TestWith([9, 1377])]
-    public function it_returns_amount_of_sms_for_plain_text(int $expected, int $length)
+    #[TestWith([3, 307])]
+    public function it_counts_segments_at_gsm_boundaries(int $expected, int $length)
     {
-        $message = new SmsMessage(str_repeat('x', $length));
-        $this->assertSame($expected, $message->amount());
-
-        if ($expected < 9) {
-            $message = new SmsMessage(str_repeat('x', $length + 1));
-            $this->assertSame($expected + 1, $message->amount());
-        }
+        $this->assertSame($expected, (new SmsMessage(str_repeat('x', $length)))->segments());
     }
 
     #[Test]
-    #[TestWith([0, 0])]
     #[TestWith([1, 70])]
+    #[TestWith([2, 71])]
     #[TestWith([2, 134])]
-    #[TestWith([3, 201])]
-    #[TestWith([4, 268])]
-    #[TestWith([5, 335])]
-    #[TestWith([6, 402])]
-    #[TestWith([7, 469])]
-    #[TestWith([8, 536])]
-    #[TestWith([9, 603])]
-    public function it_returns_amount_of_sms_for_unicode_text(int $expected, int $length)
+    #[TestWith([3, 135])]
+    public function it_counts_segments_at_unicode_boundaries(int $expected, int $length)
     {
-        $message = new SmsMessage(str_repeat('🔥', $length));
-        $this->assertSame($expected, $message->amount());
+        $this->assertSame($expected, (new SmsMessage(str_repeat('ह', $length)))->segments());
+    }
 
-        if ($expected < 9) {
-            $message = new SmsMessage(str_repeat('🔥', $length + 1));
-            $this->assertSame($expected + 1, $message->amount());
-        }
+    #[Test]
+    public function it_counts_supplementary_unicode_as_two_utf16_units()
+    {
+        $this->assertSame(1, (new SmsMessage(str_repeat('🔥', 35)))->segments());
+        $this->assertSame(2, (new SmsMessage(str_repeat('🔥', 36)))->segments());
+    }
+
+    #[Test]
+    public function it_uses_unicode_segments_for_mixed_encodings()
+    {
+        $this->assertSame(2, (new SmsMessage(str_repeat('x', 69).'🔥'))->segments());
+    }
+
+    #[Test]
+    public function it_counts_messages_beyond_nine_segments()
+    {
+        $this->assertSame(10, (new SmsMessage(str_repeat('x', 1530)))->segments());
+        $this->assertSame(10, (new SmsMessage(str_repeat('ह', 670)))->segments());
+    }
+
+    #[Test]
+    public function it_uses_named_and_default_mailers_for_pricing_and_segment_limits()
+    {
+        $this->app['config']->set('sms.default', 'default');
+        $this->app['config']->set('sms.mailers.default', [
+            'driver' => 'custom',
+            'segment_price' => 0.25,
+            'max_segments' => 1,
+        ]);
+        $this->app['config']->set('sms.mailers.named', [
+            'driver' => 'custom',
+            'segment_price' => 0.5,
+            'max_segments' => 2,
+        ]);
+
+        $manager = $this->app['sms.manager'];
+        $manager->extend('default', fn (array $config) => new ConfigurableSmsDriver($config));
+        $manager->extend('named', fn (array $config) => new ConfigurableSmsDriver($config));
+
+        $message = new SmsMessage(str_repeat('x', 161));
+
+        $this->assertSame(0.5, $message->estimatedCost());
+        $this->assertSame(1.0, $message->estimatedCost('named'));
+        $this->assertTrue($message->exceedsMaxSegments());
+        $this->assertFalse($message->exceedsMaxSegments('named'));
+    }
+}
+
+class ConfigurableSmsDriver extends SmsDriver
+{
+    public function maxSegments(): float
+    {
+        return $this->config['max_segments'] ?? INF;
+    }
+
+    protected function performSend(): void
+    {
+        //
     }
 }

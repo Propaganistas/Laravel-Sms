@@ -16,6 +16,11 @@ class SnsDriver extends SmsDriver
         parent::__construct($config);
     }
 
+    public function maxSegments(): float
+    {
+        return 10;
+    }
+
     protected function performSend(): void
     {
         $attributes = [

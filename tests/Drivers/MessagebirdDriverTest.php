@@ -3,6 +3,7 @@
 namespace Propaganistas\LaravelSms\Tests\Drivers;
 
 use Exception;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use MessageBird\Client;
 use MessageBird\Objects\Balance;
@@ -11,8 +12,11 @@ use MessageBird\Objects\MessageResponse;
 use MessageBird\Objects\Recipients;
 use MessageBird\Resources\Messages;
 use Mockery;
+use OutOfBoundsException;
 use PHPUnit\Framework\Attributes\Test;
 use Propaganistas\LaravelSms\Drivers\MessagebirdDriver;
+use Propaganistas\LaravelSms\Events\SmsSending;
+use Propaganistas\LaravelSms\Events\SmsSent;
 use Propaganistas\LaravelSms\Tests\TestCase;
 
 class MessagebirdDriverTest extends TestCase
@@ -22,6 +26,28 @@ class MessagebirdDriverTest extends TestCase
     {
         $this->assertInstanceOf(MessagebirdDriver::class, new MessagebirdDriver(new Client));
         $this->assertInstanceOf(MessagebirdDriver::class, new MessagebirdDriver(new Client, ['foo' => 'bar']));
+    }
+
+    #[Test]
+    public function it_rejects_messages_above_the_segment_limit_before_sending()
+    {
+        Event::fake();
+
+        $client = Mockery::mock(Client::class);
+        $client->messages = Mockery::mock(Messages::class);
+        $client->messages->shouldNotReceive('create');
+
+        $driver = new MessagebirdDriver($client, ['segment_price' => 0.5]);
+        $driver->setDispatcher(Event::getFacadeRoot());
+
+        try {
+            $driver->to('0123')->send(str_repeat('x', 1844));
+            $this->fail('Expected the message to exceed the segment limit.');
+        } catch (OutOfBoundsException) {
+        }
+
+        Event::assertNotDispatched(SmsSending::class);
+        Event::assertNotDispatched(SmsSent::class);
     }
 
     #[Test]
