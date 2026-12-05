@@ -141,7 +141,7 @@ class ConfigurableSmsDriver extends SmsDriver
         return $this->config['max_segments'] ?? INF;
     }
 
-    protected function performSend(): void
+    protected function performSend(SmsMessage $message, string $recipient): void
     {
         //
     }

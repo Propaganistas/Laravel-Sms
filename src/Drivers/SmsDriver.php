@@ -7,56 +7,51 @@ use InvalidArgumentException;
 use OutOfBoundsException;
 use Propaganistas\LaravelSms\Events\SmsSending;
 use Propaganistas\LaravelSms\Events\SmsSent;
+use Propaganistas\LaravelSms\PendingSms;
 use Propaganistas\LaravelSms\SmsMessage;
 
 abstract class SmsDriver
 {
     protected ?Dispatcher $dispatcher = null;
 
-    protected string $recipient;
-
-    protected SmsMessage $message;
-
     public function __construct(
         protected array $config = []
     ) {}
 
-    public function to(string $recipient): static
+    public function to(string $recipient): PendingSms
     {
-        $this->recipient = $recipient;
-
-        return $this;
+        return new PendingSms($this, $recipient);
     }
 
-    final public function send(SmsMessage|string $message): void
+    final public function send(SmsMessage|string $message, ?string $recipient = null): void
     {
-        if (empty($this->recipient)) {
+        if (empty($recipient)) {
             throw new InvalidArgumentException('No recipient defined for SMS message');
         }
 
-        $this->message = is_string($message) ? new SmsMessage($message) : $message;
+        $message = is_string($message) ? new SmsMessage($message) : $message;
 
-        $segments = $this->message->segments();
+        $segments = $message->segments();
 
         if ($segments > $this->maxSegments()) {
             throw new OutOfBoundsException('SMS message exceeds maximum segment limit');
         }
 
         $event = [
-            'recipient' => $this->recipient,
-            'message' => (string) $this->message,
+            'recipient' => $recipient,
+            'message' => (string) $message,
             'segments' => $segments,
             'cost' => $this->pricePerSegment() * $segments,
         ];
 
         $this->dispatcher?->dispatch(new SmsSending(...$event));
 
-        $this->performSend();
+        $this->performSend($message, $recipient);
 
         $this->dispatcher?->dispatch(new SmsSent(...$event));
     }
 
-    abstract protected function performSend(): void;
+    abstract protected function performSend(SmsMessage $message, string $recipient): void;
 
     public function pricePerSegment(): float
     {

@@ -7,6 +7,7 @@ use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Support\Arr;
 use Propaganistas\LaravelSms\Notifications\SmsMailable;
+use Propaganistas\LaravelSms\SmsMessage;
 
 class MailDriver extends SmsDriver
 {
@@ -35,7 +36,7 @@ class MailDriver extends SmsDriver
         return $this;
     }
 
-    protected function performSend(): void
+    protected function performSend(SmsMessage $message, string $recipient): void
     {
         if (empty($this->mailRecipients)) {
             throw new Exception('Mail recipient not set');
@@ -43,7 +44,7 @@ class MailDriver extends SmsDriver
 
         $this->mailer
             ->to($this->mailRecipients)
-            ->send(new SmsMailable($this->recipient, $this->message));
+            ->send(new SmsMailable($recipient, $message));
     }
 
     protected function mergeRecipients($recipients)

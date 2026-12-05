@@ -6,6 +6,7 @@ use Aws\Exception\AwsException;
 use Aws\Sns\SnsClient;
 use Exception;
 use Illuminate\Support\Facades\Log;
+use Propaganistas\LaravelSms\SmsMessage;
 
 class SnsDriver extends SmsDriver
 {
@@ -21,7 +22,7 @@ class SnsDriver extends SmsDriver
         return 10;
     }
 
-    protected function performSend(): void
+    protected function performSend(SmsMessage $message, string $recipient): void
     {
         $attributes = [
             'AWS.SNS.SMS.SMSType' => [
@@ -41,8 +42,8 @@ class SnsDriver extends SmsDriver
 
         try {
             $this->client->publish([
-                'Message' => (string) $this->message,
-                'PhoneNumber' => $this->recipient,
+                'Message' => (string) $message,
+                'PhoneNumber' => $recipient,
                 'MessageAttributes' => $attributes,
             ]);
         } catch (AwsException $e) {
@@ -51,7 +52,7 @@ class SnsDriver extends SmsDriver
                 'aws_error' => $e->getAwsErrorMessage(),
                 'aws_error_code' => $e->getAwsErrorCode(),
                 'aws_error_type' => $e->getAwsErrorType(),
-                'recipient' => $this->recipient,
+                'recipient' => $recipient,
             ]));
 
             throw new Exception('SMS delivery failed');

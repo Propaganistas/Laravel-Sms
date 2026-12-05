@@ -58,6 +58,17 @@ class SmsFakeTest extends TestCase
     }
 
     #[Test]
+    public function it_preserves_message_objects_when_sending()
+    {
+        $fake = Sms::fake();
+        $message = new SmsMessage('foo');
+
+        $fake->to('0123')->send($message);
+
+        $this->assertSame($message, $fake->sent(fn () => true)->first()['message']);
+    }
+
+    #[Test]
     public function it_asserts_sent_false()
     {
         $this->expectException(ExpectationFailedException::class);
@@ -167,7 +178,7 @@ class RestrictedSmsDriver extends SmsDriver
         return $this->config['max_segments'];
     }
 
-    protected function performSend(): void
+    protected function performSend(SmsMessage $message, string $recipient): void
     {
         //
     }

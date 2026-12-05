@@ -7,6 +7,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use MessageBird\Client;
 use MessageBird\Objects\Message;
+use Propaganistas\LaravelSms\SmsMessage;
 
 class MessagebirdDriver extends SmsDriver
 {
@@ -22,12 +23,12 @@ class MessagebirdDriver extends SmsDriver
         return 12;
     }
 
-    protected function performSend(): void
+    protected function performSend(SmsMessage $message, string $recipient): void
     {
         $messagebird = new Message;
         $messagebird->originator = $this->config['originator'] ?? null;
-        $messagebird->recipients = [$this->recipient];
-        $messagebird->body = (string) $this->message;
+        $messagebird->recipients = [$recipient];
+        $messagebird->body = (string) $message;
 
         $response = $this->client->messages->create($messagebird);
 

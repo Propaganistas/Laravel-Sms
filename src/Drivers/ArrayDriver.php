@@ -4,6 +4,7 @@ namespace Propaganistas\LaravelSms\Drivers;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Testing\Fakes\Fake;
+use Propaganistas\LaravelSms\SmsMessage;
 
 class ArrayDriver extends SmsDriver implements Fake
 {
@@ -14,11 +15,11 @@ class ArrayDriver extends SmsDriver implements Fake
         parent::__construct($config);
     }
 
-    protected function performSend(): void
+    protected function performSend(SmsMessage $message, string $recipient): void
     {
         $this->messages->push([
-            'recipient' => $this->recipient,
-            'message' => $this->message,
+            'recipient' => $recipient,
+            'message' => $message,
         ]);
     }
 
